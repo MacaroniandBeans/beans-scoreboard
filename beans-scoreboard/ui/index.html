@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Sliding Panel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter&display=swap" rel="stylesheet">
+  <style>
+html, body {
+  font-size: calc(12px + 0.3vh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: transparent;
+  font-family: 'Inter', sans-serif;
+  box-sizing: border-box;
+}
+
+*, *::before, *::after {
+  box-sizing: inherit;
+}
+
+#menu {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 28vw;
+  height: 100vh;
+  background-color: rgba(0, 0, 0, 0.9);
+  transform: translateX(100%);
+  transition: transform 0.3s ease-in-out;
+  pointer-events: none;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+}
+
+#menu.visible {
+  transform: translateX(0%);
+  pointer-events: auto;
+}
+
+#header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 20px;
+}
+
+#profile-pic {
+  width: 75%;
+  height: auto;
+  max-height: 200px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+#player-meta {
+  margin-top: 10px;
+  color: white;
+  font-size: 18px;
+  text-align: center;
+}
+
+.example-item {
+  flex: 0 1 auto;
+  background-color: #1e1e1e;
+  color: white;
+  padding: 8px 14px;
+  border-radius: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 1vw;
+}
+
+#example-list {
+  flex: 1 1 auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 0px;
+}
+
+.status-box {
+  padding: 0.2vw 0.7vw;
+  border-radius: 4px;
+  font-weight: bold;
+  cursor: default;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.status-box.red {
+  background-color: red;
+  color: white;
+}
+
+.status-box.green {
+  background-color: green;
+  color: white;
+}
+
+.status-box.yellow {
+  background-color: yellow;
+  color: white;
+}
+  </style>
+</head>
+<body>
+  <div id="menu">
+    <div id="header">
+      <img id="profile-pic" src="logo.png" alt="Profile Image">
+      <div id="player-meta">
+        <div id="player-id">ID: #0</div>
+        <div id="ems-count">EMS: 0</div>
+      </div>
+    </div>
+    <div id="example-list"></div>
+  </div>
+
+<script>
+  const menu = document.getElementById('menu');
+  const exampleList = document.getElementById('example-list');
+  const redLockedLabels = new Set();
+
+
+  let pdConfig = [];
+  let currentPDCount = null;
+
+  function renderExamples() {
+    exampleList.innerHTML = "";
+
+    pdConfig.forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = "example-item";
+      row.innerHTML = `
+        <span>${item.label || 'Unnamed'}</span>
+        <div class="status-box red">X</div>
+      `;
+      exampleList.appendChild(row);
+    });
+
+    if (currentPDCount !== null) {
+      updatePDStatus(currentPDCount);
+    }
+  }
+
+ function updatePDStatus(currentPD) {
+  currentPDCount = currentPD;
+  const items = document.querySelectorAll('.example-item');
+
+  items.forEach((item, index) => {
+    const box = item.querySelector('.status-box');
+    const label = pdConfig[index]?.label?.trim().toLowerCase();
+    const required = pdConfig[index]?.required || 0;
+
+    if (redLockedLabels.has(label)) return; // ⛔️ Skip locked boxes
+
+    if (currentPD >= required) {
+      box.textContent = '✔';
+      box.classList.remove('red', 'yellow');
+      box.classList.add('green');
+    } else {
+      box.textContent = 'X';
+      box.classList.remove('green', 'yellow');
+      box.classList.add('red');
+    }
+  });
+}
+
+  window.addEventListener('message', (event) => {
+    const data = event.data;
+
+    if (data.type === 'showMenu') {
+      menu.classList.add('visible');
+      if (data.playerId !== undefined) {
+        const idElement = document.getElementById('player-id');
+        if (idElement) idElement.textContent = `ID: #${data.playerId}`;
+      }
+
+      if (data.emsCount !== undefined) {
+        const emsElement = document.getElementById('ems-count');
+        if (emsElement) emsElement.textContent = `EMS: ${data.emsCount}`;
+      }
+
+    } else if (data.type === 'hideMenu') {
+      menu.classList.remove('visible');
+
+    } else if (data.type === 'updatePD') {
+      updatePDStatus(data.count);
+
+    } else if (data.type === 'loadPdConfig') {
+      pdConfig = data.config || [];
+      renderExamples();
+
+    } else if (data.type === 'highlightDispatch') {
+      const highlightKeys = data.titles || [];
+      const items = document.querySelectorAll('.example-item');
+
+      items.forEach((item, index) => {
+        const configKey = pdConfig[index]?.key;
+        const box = item.querySelector('.status-box');
+
+        if (highlightKeys.includes(configKey) && box.classList.contains('green')) {
+          box.textContent = '◯';
+          box.classList.remove('green');
+          box.classList.add('yellow');
+
+          setTimeout(() => {
+            box.textContent = '✔';
+            box.classList.remove('yellow');
+            box.classList.add('green');
+          }, 30000);
+        }
+      });
+
+} else if (data.type === 'setRed') {
+  const targetLabels = data.titles || [];
+  const items = document.querySelectorAll('.example-item');
+
+  console.log("setRed received:", targetLabels);
+
+  items.forEach((item) => {
+    const label = item.querySelector('span')?.textContent.trim().toLowerCase();
+    const box = item.querySelector('.status-box');
+
+    console.log("Comparing label:", label);
+
+    if (targetLabels.some(t => t.trim().toLowerCase() === label)) {
+      console.log("Matched label to turn red:", label);
+
+      redLockedLabels.add(label); // 🔒 Lock this label as red
+      box.textContent = 'X';
+      box.classList.remove('green', 'yellow', 'red');
+      void box.offsetWidth;
+      box.classList.add('red');
+    }
+  });
+} else if (data.type === 'clearRed') {
+  const clearLabels = (data.titles || []).map(t => t.trim().toLowerCase());
+  const items = document.querySelectorAll('.example-item');
+
+  items.forEach((item) => {
+    const label = item.querySelector('span')?.textContent.trim().toLowerCase();
+    const box = item.querySelector('.status-box');
+
+    if (clearLabels.includes(label)) {
+      redLockedLabels.delete(label); // Unlock
+      updatePDStatus(currentPDCount); // Re-evaluate green/red
+    }
+  });
+}
+
+
+
+
+
+  });
+</script>
+
+</body>
+</html>
